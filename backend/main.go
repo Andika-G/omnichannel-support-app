@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,7 +9,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -72,19 +72,43 @@ func enableCORS(w http.ResponseWriter) {
 	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
 }
 
-func predictIntent(input string) (string, string, float64) {
-	lower := strings.ToLower(input)
+type AIPredictRequest struct {
+	Text string `json:"text"`
+	SessionID string `json:"sessionId"`
+}
 
-	if strings.Contains(lower, "pesanan") || strings.Contains(lower, "order") || strings.Contains(lower, "resi") {
-		return "Terima kasih! Sistem mendeteksi pertanyaan pelacakan pesanan. Mohon tunggu sebentar selagi kami cek nomor resi Anda.",
-			"check_order_status", 0.95
+type AIPredictResponse struct {
+	ReplyText string `json:"replyText"`
+	Intent string `json:"intent"`
+	ConfidenceScore float64 `json:"confidenceScore"`
+}
+
+func predictIntent(sessionID string, input string) (string, string, float64) {
+	aiURL := os.Getenv("AI_SERVICE_URL")
+	if aiURL == "" {
+		aiURL = "http://localhost:8000/predict"
 	}
-	if strings.Contains(lower, "refund") || strings.Contains(lower, "kembali") || strings.Contains(lower, "batal") {
-		return "Permintaan pengembalian dana (refund) telah dicatat. Agen kami akan memverifikasi transaksi Anda.",
-			"request_refund", 0.92
+
+	payload, _ := json.Marshal(AIPredictRequest{
+		Text: input,
+		SessionID: sessionID,
+	})
+
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Post(aiURL, "application/json", bytes.NewBuffer(payload))
+	if err != nil {
+		log.Println("AI service unreachable, using fallback:", err)
+		return "Pesan Anda telah diterima (Fallback Go). Ada lagi yang bisa dibantu?", "general_inquiry", 0.70
 	}
-	return "Pesan Anda telah tersimpan di PostgreSQL via pgxpool. Ada lagi yang bisa kami bantu?",
-		"general_inquiry", 0.78
+	defer resp.Body.Close()
+
+	var aiResp AIPredictResponse
+	if err := json.NewDecoder(resp.Body).Decode(&aiResp); err != nil {
+		log.Println("Failed to decode AI response:", err)
+		return "Pesan Anda telah diterima. Ada lagi yang bisa kami bantu?", "general_inquiry", 0.70
+	}
+
+	return aiResp.ReplyText, aiResp.Intent, aiResp.ConfidenceScore
 }
 
 func handleSessions(w http.ResponseWriter, r *http.Request) {
@@ -188,7 +212,7 @@ func handleMessages(w http.ResponseWriter, r *http.Request) {
 
 	var reply Message
 	if status == "bot_handling" {
-		replyText, intent, score := predictIntent(req.Text)
+		replyText, intent, score := predictIntent(req.SessionID, req.Text)
 		reply = Message{
 			ID:              fmt.Sprintf("msg-%d", time.Now().UnixNano()+1),
 			Sender:          "bot",
