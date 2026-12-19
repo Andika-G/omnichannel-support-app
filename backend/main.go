@@ -40,7 +40,13 @@ type SendMessageRequest struct {
 
 type SendMessageResponse struct {
 	OutgoingMessage Message `json:"outgoingMessage"`
-	AutoReply       Message `json:"autoReply"`
+	AutoReply Message `json:"autoReply"`
+	SessionStatus string `json:"sessionStatus"`
+}
+
+type UpdateSessionStatusRequest struct {
+	SessionID string `json:"sessionId"`
+	Status string `json:"status"`
 }
 
 var pool *pgxpool.Pool
@@ -68,7 +74,7 @@ func initDB() {
 
 func enableCORS(w http.ResponseWriter) {
 	w.Header().Set("Access-Control-Allow-Origin", "http://localhost:5173")
-	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
 	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
 }
 
@@ -116,12 +122,40 @@ func handleSessions(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodOptions {
 		return
 	}
+
+	ctx := r.Context()
+
+	if r.Method == http.MethodPatch {
+		var req UpdateSessionStatusRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid JSON payload", http.StatusBadRequest)
+			return
+		}
+		if req.Status != "bot_handling" && req.Status != "needs_agent" {
+			http.Error(w, "Status must be 'bot_handling' or 'needs_agent'", http.StatusBadRequest)
+			return
+		}
+
+		cmdTag, err := pool.Exec(ctx, "UPDATE sessions SET status = $1 WHERE session_id = $2", req.Status, req.SessionID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if cmdTag.RowsAffected() == 0 {
+			http.Error(w, "Session not found", http.StatusNotFound)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(req)
+		return
+	}
+	
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	ctx := r.Context()
 	rows, err := pool.Query(ctx, "SELECT session_id, customer_name, channel, status FROM sessions ORDER BY session_id ASC")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -168,6 +202,24 @@ func handleSessions(w http.ResponseWriter, r *http.Request) {
 
 func handleMessages(w http.ResponseWriter, r *http.Request) {
 	enableCORS(w)
+	if r.Method == http.MethodDelete {
+		sessionID := r.URL.Query().Get("sessionId")
+		if sessionID == "" {
+			http.Error(w, "sessionId query parameter is required", http.StatusBadRequest)
+			return
+		}
+
+		_, err := pool.Exec(r.Context(), "DELETE FROM messages WHERE session_id = $1", sessionID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"status": "cleared", "sessionId": sessionID})
+		return
+	}
+
 	if r.Method == http.MethodOptions {
 		return
 	}
@@ -213,6 +265,16 @@ func handleMessages(w http.ResponseWriter, r *http.Request) {
 	var reply Message
 	if status == "bot_handling" {
 		replyText, intent, score := predictIntent(req.SessionID, req.Text)
+
+		if intent == "complaint_escalation" || score < 0.50 {
+			status = "needs_agent"
+			_, err = pool.Exec(ctx, "UPDATE sessions SET status = $1 WHERE session_id = $2", status, req.SessionID)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+		}
+
 		reply = Message{
 			ID:              fmt.Sprintf("msg-%d", time.Now().UnixNano()+1),
 			Sender:          "bot",
@@ -247,6 +309,7 @@ func handleMessages(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(SendMessageResponse{
 		OutgoingMessage: outgoing,
 		AutoReply:       reply,
+		SessionStatus: status,
 	})
 }
 

@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'react';
-import type { ChatSession, Message } from './types/chat';
+import type { ChatSession } from './types/chat';
 import { SessionSidebar } from './components/SessionSidebar';
 import { ChatWindow } from './components/ChatWindow';
 import { MessageInput } from './components/MessageInput';
-import { fetchSessions, sendMessageToApi } from './services/chatApi';
+import {
+  clearSessionMessages,
+  fetchSessions,
+  sendMessageToApi,
+  updateSessionStatus,
+} from './services/chatApi';
 
 export default function App() {
   const [sessions, setSessions] = useState<ChatSession[]>([]);
@@ -30,16 +35,6 @@ export default function App() {
     s.customerName.toLowerCase().includes(searchQuery.toLowerCase()),
   );
 
-  const appendMessages = (sessionId: string, newMessages: Message[]) => {
-    setSessions((prev) =>
-      prev.map((session) =>
-        session.sessionId === sessionId
-          ? { ...session, messages: [...session.messages, ...newMessages] }
-          : session,
-      ),
-    );
-  };
-
   const handleSendMessage = async (text: string) => {
     if (!activeSession || isSending) return;
 
@@ -47,15 +42,63 @@ export default function App() {
     setIsSending(true);
 
     try {
-      const { outgoingMessage, autoReply } = await sendMessageToApi(
-        currentSessionId,
-        text,
+      const { outgoingMessage, autoReply, sessionStatus } =
+        await sendMessageToApi(currentSessionId, text);
+
+      setSessions((prev) =>
+        prev.map((session) =>
+          session.sessionId === currentSessionId
+            ? {
+                ...session,
+                status: sessionStatus ?? session.status,
+                messages: [...session.messages, outgoingMessage, autoReply],
+              }
+            : session,
+        ),
       );
-      appendMessages(currentSessionId, [outgoingMessage, autoReply]);
     } catch (error) {
       console.error('Error sending message:', error);
     } finally {
       setIsSending(false);
+    }
+  };
+
+  const handleToggleStatus = async () => {
+    if (!activeSession) return;
+    const nextStatus =
+      activeSession.status === 'bot_handling' ? 'needs_agent' : 'bot_handling';
+
+    try {
+      await updateSessionStatus(activeSession.sessionId, nextStatus);
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.sessionId === activeSession.sessionId
+            ? { ...s, status: nextStatus }
+            : s,
+        ),
+      );
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleClearHistory = async () => {
+    if (!activeSession) return;
+    if (
+      !window.confirm(`Clear all messages for ${activeSession.customerName}?`)
+    ) {
+      return;
+    }
+
+    try {
+      await clearSessionMessages(activeSession.sessionId);
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.sessionId === activeSession.sessionId ? { ...s, messages: [] } : s,
+        ),
+      );
+    } catch (err) {
+      console.error(err);
     }
   };
 
@@ -87,7 +130,66 @@ export default function App() {
       >
         {activeSession ? (
           <>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                paddingBottom: '12px',
+                marginBottom: '12px',
+                borderBottom: '1px solid #e5e7eb',
+              }}
+            >
+              <div>
+                <strong>{activeSession.customerName}</strong>{' '}
+                <span style={{ fontSize: '12px', color: '#6b7280' }}>
+                  ({activeSession.channel} • {activeSession.status})
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  onClick={handleClearHistory}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: '6px',
+                    border: '1px solid #fecaca',
+                    cursor: 'pointer',
+                    fontWeight: 600,
+                    color: '#991b1b',
+                    backgroundColor: '#fee2e2',
+                  }}
+                >
+                  Clear History
+                </button>
+
+                <button
+                  onClick={handleToggleStatus}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: '6px',
+                    border: '1px solid #d1d5db',
+                    cursor: 'pointer',
+                    fontWeight: 600,
+                    color:
+                      activeSession.status === 'bot_handling'
+                        ? '#92400e'
+                        : '#1e40af',
+                    backgroundColor:
+                      activeSession.status === 'bot_handling'
+                        ? '#fef3c7'
+                        : '#dbeafe',
+                  }}
+                >
+                  {activeSession.status === 'bot_handling'
+                    ? 'Take Over Chat (Human)'
+                    : 'Hand Back to AI Bot'}
+                </button>
+              </div>
+            </div>
+
             <ChatWindow session={activeSession} />
+
             {isSending && (
               <div
                 style={{
