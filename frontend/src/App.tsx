@@ -111,7 +111,7 @@ export default function App() {
   }
 
   return (
-    <div style={{ display: 'flex', height: '100vh', fontFamily: 'sans-serif' }}>
+    <div className="flex h-screen overflow-hidden bg-slate-100 text-slate-900">
       <SessionSidebar
         sessions={filteredSessions}
         activeId={activeId}
@@ -120,94 +120,84 @@ export default function App() {
         onSearchChange={setSearchQuery}
       />
 
-      <div
-        style={{
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          padding: '16px',
-        }}
-      >
+      <main className="flex flex-1 flex-col bg-white">
         {activeSession ? (
           <>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                paddingBottom: '12px',
-                marginBottom: '12px',
-                borderBottom: '1px solid #e5e7eb',
-              }}
-            >
-              <div>
-                <strong>{activeSession.customerName}</strong>{' '}
-                <span style={{ fontSize: '12px', color: '#6b7280' }}>
-                  ({activeSession.channel} • {activeSession.status})
-                </span>
+            {/* Top Chat Header */}
+            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-6 py-4 shadow-2xs">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 font-bold text-indigo-700">
+                  {activeSession.customerName.charAt(0).toUpperCase()}
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base font-semibold text-slate-900">
+                      {activeSession.customerName}
+                    </h2>
+                    <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                      {activeSession.channel}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-1.5 text-xs">
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        activeSession.status === 'bot_handling'
+                          ? 'bg-emerald-500'
+                          : 'bg-amber-500'
+                      }`}
+                    />
+                    <span className="font-medium text-slate-500">
+                      {activeSession.status === 'bot_handling'
+                        ? 'AI bot Handling'
+                        : 'Human Agent Active'}
+                    </span>
+                  </div>
+                </div>
               </div>
 
-              <div style={{ display: 'flex', gap: '8px' }}>
+              {/* Action Buttons */}
+              <div className="flex items-center gap-2">
                 <button
                   onClick={handleClearHistory}
-                  style={{
-                    padding: '6px 12px',
-                    borderRadius: '6px',
-                    border: '1px solid #fecaca',
-                    cursor: 'pointer',
-                    fontWeight: 600,
-                    color: '#991b1b',
-                    backgroundColor: '#fee2e2',
-                  }}
+                  className="cursor-pointer rounded-lg border border-rose-200 bg-rose-50 px-3 py1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
                 >
                   Clear History
                 </button>
 
                 <button
                   onClick={handleToggleStatus}
-                  style={{
-                    padding: '6px 12px',
-                    borderRadius: '6px',
-                    border: '1px solid #d1d5db',
-                    cursor: 'pointer',
-                    fontWeight: 600,
-                    color:
-                      activeSession.status === 'bot_handling'
-                        ? '#92400e'
-                        : '#1e40af',
-                    backgroundColor:
-                      activeSession.status === 'bot_handling'
-                        ? '#fef3c7'
-                        : '#dbeafe',
-                  }}
+                  className={`cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                    activeSession.status === 'bot_handling'
+                      ? 'bg-amber-500 text-white hover:bg-amber-600'
+                      : 'bg-indigo-600 text-white hover:bg-indigo-700'
+                  }`}
                 >
                   {activeSession.status === 'bot_handling'
                     ? 'Take Over Chat (Human)'
                     : 'Hand Back to AI Bot'}
                 </button>
               </div>
-            </div>
+            </header>
 
+            {/* Message Feed */}
             <ChatWindow session={activeSession} />
 
+            {/* Sending Indicator */}
             {isSending && (
-              <div
-                style={{
-                  fontSize: '12px',
-                  color: '#666',
-                  marginBottom: '8px',
-                  fontStyle: 'italic',
-                }}
-              >
-                Sending to Golang backend...
+              <div className="bg-slate-50 px-6 py-1.5 text-xs italic text-slate-500">
+                Analyzing intent & saving to PostgreSQL...
               </div>
             )}
+
+            {/* Composer */}
             <MessageInput onSendMessage={handleSendMessage} />
           </>
         ) : (
-          <p>Select a conversation to start.</p>
+          <div className="flex flex-1 items-center justify-center text-sm text-slate-400">
+            Select a customer conversation from the sidebar to start.
+          </div>
         )}
-      </div>
+      </main>
     </div>
   );
 }

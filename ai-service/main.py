@@ -14,7 +14,7 @@ labels = [sample[1] for sample in TRAINING_SAMPLES]
 
 intent_pipeline = Pipeline([
     ("tfidf", TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True)),
-    ("clf", LogisticRegression(C=5.0, max_iter=500)),
+    ("clf", LogisticRegression(C=12.0, max_iter=500)),
 ])
 intent_pipeline.fit(texts, labels)
 

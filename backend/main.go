@@ -266,7 +266,7 @@ func handleMessages(w http.ResponseWriter, r *http.Request) {
 	if status == "bot_handling" {
 		replyText, intent, score := predictIntent(req.SessionID, req.Text)
 
-		if intent == "complaint_escalation" || score < 0.50 {
+		if intent == "complaint_escalation" || score < 0.30 {
 			status = "needs_agent"
 			_, err = pool.Exec(ctx, "UPDATE sessions SET status = $1 WHERE session_id = $2", status, req.SessionID)
 			if err != nil {

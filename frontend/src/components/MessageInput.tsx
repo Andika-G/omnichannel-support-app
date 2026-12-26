@@ -1,5 +1,4 @@
-import { useState } from 'react';
-
+import { useState, type FormEvent } from 'react';
 interface MessageInputProps {
   onSendMessage: (text: string) => void;
 }
@@ -7,24 +6,30 @@ interface MessageInputProps {
 export function MessageInput({ onSendMessage }: MessageInputProps) {
   const [text, setText] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!text.trim()) return;
-    onSendMessage(text.trim());
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    onSendMessage(trimmed);
     setText('');
   };
 
   return (
-    <form onSubmit={handleSubmit} style={{ display: 'flex', gap: '8px' }}>
+    <form
+      onSubmit={handleSubmit}
+      className="flex items-center gap-3 border-t border-slate-200 bg-white px-6 py-4"
+    >
       <input
         type="text"
-        placeholder="Type an agent reply..."
         value={text}
         onChange={(e) => setText(e.target.value)}
-        style={{ flex: 1, padding: '10px' }}
+        placeholder="Type a message or test an Indonesian intent..."
+        className="flex-1 rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
       />
-      <button type="submit" style={{ padding: '10px 20px', cursor: 'pointer' }}>
-        {' '}
+      <button
+        type="submit"
+        className="cursor-pointer rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
+      >
         Send
       </button>
     </form>
