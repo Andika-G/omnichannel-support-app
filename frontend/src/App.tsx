@@ -10,10 +10,13 @@ import {
   updateSessionStatus,
 } from './services/chatApi';
 
+export type StatusFilter = 'all' | 'bot_handling' | 'needs_agent';
+
 export default function App() {
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeId, setActiveId] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSending, setIsSending] = useState<boolean>(false);
 
@@ -31,9 +34,19 @@ export default function App() {
 
   const activeSession = sessions.find((s) => s.sessionId === activeId);
 
-  const filteredSessions = sessions.filter((s) =>
-    s.customerName.toLowerCase().includes(searchQuery.toLowerCase()),
-  );
+  const filteredSessions = sessions.filter((s) => {
+    const matchesSearch = s.customerName
+      .toLowerCase()
+      .includes(searchQuery.toLowerCase());
+    const matchesStatus = statusFilter === 'all' || s.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  const statusCounts = {
+    all: sessions.length,
+    bot_handling: sessions.filter((s) => s.status === 'bot_handling').length,
+    needs_agent: sessions.filter((s) => s.status === 'needs_agent').length,
+  };
 
   const handleSendMessage = async (text: string) => {
     if (!activeSession || isSending) return;
@@ -104,8 +117,8 @@ export default function App() {
 
   if (isLoading) {
     return (
-      <div style={{ padding: '24px', fontFamily: 'sans-serif' }}>
-        Loading sessions from Golang API...
+      <div className="flex h-screen items-center justify-center bg-slate-50 text-sm font-medium text-slate-500">
+        Loading omnichannel sessions...
       </div>
     );
   }
@@ -116,8 +129,11 @@ export default function App() {
         sessions={filteredSessions}
         activeId={activeId}
         searchQuery={searchQuery}
+        statusFilter={statusFilter}
+        counts={statusCounts}
         onSelectSession={setActiveId}
         onSearchChange={setSearchQuery}
+        onStatusFilterChange={setStatusFilter}
       />
 
       <main className="flex flex-1 flex-col bg-white">
